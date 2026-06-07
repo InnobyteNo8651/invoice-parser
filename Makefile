@@ -27,3 +27,6 @@ install:
 
 update:
 	$(APP) composer update
+
+test:
+	$(APP) php vendor/bin/phpunit tests/Unit
