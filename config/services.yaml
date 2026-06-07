@@ -17,9 +17,13 @@ services:
         resource: '../src/'
         exclude:
             - '../src/DependencyInjection/'
-            - '../src/Entity/'
+            - '../src/Domain/Entity/'
             - '../src/Kernel.php'
 
-    App\Command\:
-        resource: '../src/Command'
-        tags: ['console.command']
+    _instanceof:
+        App\Domain\Parser\InvoiceExtensionStrategyInterface:
+            tags: ['app.extension_registry']
+        App\Infrastructure\Parser\Csv\AbstractCsvInvoiceParser:
+            tags: ['app.csv_invoice_parser']
+        App\Infrastructure\Parser\Json\AbstractJsonInvoiceParser:
+            tags: ['app.json_invoice_parser']

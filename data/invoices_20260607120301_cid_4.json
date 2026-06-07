@@ -1,0 +1,20 @@
+[
+  {
+    "nom_prenom": "Gaël Dupont",
+    "price": "not-a-number",
+    "devise": "EUR",
+    "date": "not-a-date"
+  },
+  {
+    "nom_prenom": "John Doe",
+    "price": 999.38,
+    "devise": "EUR",
+    "date": "2025-02-06"
+  },
+  {
+    "nom_prenom": "Raphaël Guérin",
+    "price": 135.87,
+    "devise": "USD",
+    "date": "2025-02-06"
+  }
+]
