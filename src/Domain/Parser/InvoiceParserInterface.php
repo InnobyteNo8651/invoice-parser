@@ -9,7 +9,7 @@ use Throwable;
 
 interface InvoiceParserInterface
 {
-    public static function getClientId(): string;
+    public function supports(string $filePath): bool;
 
     /** @return array<int, Invoice|Throwable> */
     public function parse(string $filePath): array;

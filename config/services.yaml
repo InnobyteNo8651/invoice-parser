@@ -21,9 +21,5 @@ services:
             - '../src/Kernel.php'
 
     _instanceof:
-        App\Domain\Parser\InvoiceExtensionStrategyInterface:
-            tags: ['app.extension_registry']
-        App\Infrastructure\Parser\Csv\AbstractCsvInvoiceParser:
-            tags: ['app.csv_invoice_parser']
-        App\Infrastructure\Parser\Json\AbstractJsonInvoiceParser:
-            tags: ['app.json_invoice_parser']
+        App\Domain\Parser\InvoiceParserInterface:
+            tags: ['app.invoice_parser']

@@ -12,6 +12,10 @@ use Throwable;
 
 abstract class AbstractJsonInvoiceParser implements InvoiceParserInterface
 {
+    protected const EXTENSION = 'json';
+
+    abstract protected function supportsClient(string $filePath): bool;
+
     /**
      * Maps logical field names to JSON keys.
      * e.g. ['name' => 'nom', 'amount' => 'montant', 'currency' => 'devise', 'date' => 'date']
@@ -19,6 +23,12 @@ abstract class AbstractJsonInvoiceParser implements InvoiceParserInterface
      * @return array<string, string>
      */
     abstract public function getFieldMap(): array;
+
+    public function supports(string $filePath): bool
+    {
+        return pathinfo($filePath, PATHINFO_EXTENSION) === self::EXTENSION
+            && $this->supportsClient($filePath);
+    }
 
     public function parse(string $filePath): array
     {

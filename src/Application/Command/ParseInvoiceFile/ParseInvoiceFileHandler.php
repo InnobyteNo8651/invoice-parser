@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Application\Command\ParseInvoiceFile;
 
 use App\Domain\Entity\Invoice;
-use App\Domain\Parser\InvoiceParserResolverInterface;
+use App\Domain\Parser\InvoiceParserRegistryInterface;
 use App\Domain\Repository\InvoiceRepositoryInterface;
 use App\Infrastructure\Logger\InvoiceLogger;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
@@ -14,7 +14,7 @@ use Throwable;
 final class ParseInvoiceFileHandler
 {
     public function __construct(
-        private readonly InvoiceParserResolverInterface $parserResolver,
+        private readonly InvoiceParserRegistryInterface $parserRegistry,
         private readonly InvoiceRepositoryInterface $invoiceRepository,
         private readonly ValidatorInterface $validator,
         private readonly InvoiceLogger $logger,
@@ -24,7 +24,7 @@ final class ParseInvoiceFileHandler
     {
         $result = new ParseInvoiceResult();
         $file = $command->filePath;
-        $parser = $this->parserResolver->getParser($file);
+        $parser = $this->parserRegistry->getParser($file);
 
         if ($parser === null) {
             $message = sprintf('No parser found for file: "%s".', basename($file));

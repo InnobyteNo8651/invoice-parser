@@ -12,6 +12,10 @@ use Throwable;
 
 abstract class AbstractCsvInvoiceParser implements InvoiceParserInterface
 {
+    protected const EXTENSION = 'csv';
+
+    abstract protected function supportsClient(string $filePath): bool;
+
     abstract public function getSeparator(): string;
 
     /** @return string[] logical field names: ['name', 'amount', 'currency', 'date'] */
@@ -21,6 +25,12 @@ abstract class AbstractCsvInvoiceParser implements InvoiceParserInterface
     abstract public function getPositions(): array;
 
     abstract public function hasHeader(): bool;
+
+    public function supports(string $filePath): bool
+    {
+        return pathinfo($filePath, PATHINFO_EXTENSION) === self::EXTENSION
+            && $this->supportsClient($filePath);
+    }
 
     public function parse(string $filePath): array
     {

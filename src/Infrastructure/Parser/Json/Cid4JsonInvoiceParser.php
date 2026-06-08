@@ -6,9 +6,9 @@ namespace App\Infrastructure\Parser\Json;
 
 final class Cid4JsonInvoiceParser extends AbstractJsonInvoiceParser
 {
-    public static function getClientId(): string
-    { 
-        return 'cid_4'; 
+    protected function supportsClient(string $filePath): bool
+    {
+        return str_contains(basename($filePath), 'cid_4');
     }
 
     public function getFieldMap(): array

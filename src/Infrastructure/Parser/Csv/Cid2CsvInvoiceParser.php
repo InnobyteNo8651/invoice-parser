@@ -6,9 +6,9 @@ namespace App\Infrastructure\Parser\Csv;
 
 final class Cid2CsvInvoiceParser extends AbstractCsvInvoiceParser
 {
-    public static function getClientId(): string
+    protected function supportsClient(string $filePath): bool
     {
-        return 'cid_2';
+        return str_contains(basename($filePath), 'cid_2');
     }
 
     public function getSeparator(): string

@@ -27,9 +27,8 @@ src/
 │   ├── Entity/
 │   │   └── Invoice.php                           # Entité Doctrine (name, amount, currency, date)
 │   ├── Parser/
-│   │   ├── InvoiceParserInterface.php            # getClientId() + parse()
-│   │   ├── InvoiceExtensionStrategyInterface.php # getExtension() + findParserForClient()
-│   │   └── InvoiceParserResolverInterface.php    # getParser(filePath)
+│   │   ├── InvoiceParserInterface.php            # supports() + parse()
+│   │   └── InvoiceParserRegistryInterface.php    # getParser(filePath)
 │   └── Repository/
 │       └── InvoiceRepositoryInterface.php        # create / update / flush / findByNameAndDate
 │
@@ -39,56 +38,60 @@ src/
     ├── Logger/
     │   └── InvoiceLogger.php              # var/log/invoice.log
     ├── Parser/
-    │   ├── InvoiceParserResolver.php      # Routing extension → clientId → parser
+    │   ├── InvoiceParserRegistry.php      # Itère les parsers, retourne le premier qui supporte le fichier
     │   ├── Csv/
-    │   │   ├── AbstractCsvInvoiceParser.php   # Logique CSV générique
-    │   │   ├── CsvInvoiceParserStrategy.php   # Registry des parsers CSV par client
+    │   │   ├── AbstractCsvInvoiceParser.php   # Logique CSV commune (supports + parse)
     │   │   ├── Cid1CsvInvoiceParser.php       # Client 1 — TSV, sans header
-    │   │   └── Cid2CsvInvoiceParser.php       # Client 2 — CSV, avec header
-    │   └── Json/
-    │       ├── AbstractJsonInvoiceParser.php  # Logique JSON générique
-    │       ├── JsonInvoiceParserStrategy.php  # Registry des parsers JSON par client
-    │       ├── Cid1JsonInvoiceParser.php      # Client 1 — champs FR
-    │       └── Cid4JsonInvoiceParser.php      # Client 4 — champs mixtes
+    │   │   └── Cid2CsvInvoiceParser.php       # Client 2 — CSV virgule, avec header
+    │   ├── Json/
+    │   │   ├── AbstractJsonInvoiceParser.php  # Logique JSON commune
+    │   │   ├── Cid1JsonInvoiceParser.php      # Client 1 — champs FR
+    │   │   └── Cid4JsonInvoiceParser.php      # Client 4 — champs mixtes
     └── Repository/
         └── InvoiceRepository.php          # Implémentation Doctrine
 ```
 
 ---
 
-## Pattern Strategy + Resolver
+## Pattern Registry
 
-`InvoiceParserResolver` analyse le nom de fichier et sélectionne le bon parser en deux niveaux :
-
-| Niveau | Interface | Clé de sélection |
-|--------|-----------|------------------|
-| 1 | `InvoiceExtensionStrategyInterface` | extension du fichier (`csv`, `json`…) |
-| 2 | `InvoiceParserInterface` | identifiant client dans le nom (`cid_1`, `cid_2`…) |
+`InvoiceParserRegistry` itère tous les parsers et délègue la sélection à chacun via `supports()`.
+Chaque parser sait lui-même s'il prend en charge le fichier, en vérifiant l'extension **et** l'identifiant client dans le nom.
 
 ```
 invoices_20260607100102_cid_1.csv
-                        └─cid─┘└─ext─┘
-                                   │
-                     ┌─────────────┘   Niveau 1
-                     ▼
-         CsvInvoiceParserStrategy
-                     │
-                cid_1│                 Niveau 2
-                     ▼
-         Cid1CsvInvoiceParser
+                        └─────┘└──┘
+                         client  ext
+                            │
+                            ▼
+             Cid1CsvInvoiceParser::supports()  ✔
+             Cid2CsvInvoiceParser::supports()  ✘
+             Cid1JsonInvoiceParser::supports() ✘
+             ...
 ```
 
-**Extraction du client ID** — regex `/(cid_\d+)[_.]/` appliquée sur le nom de fichier.
+**Un même client peut avoir plusieurs formats.** La clé de sélection est `extension + cid_x`, pas juste le client.
+`cid_1` avec un CSV → `Cid1CsvInvoiceParser`. `cid_1` avec un JSON → `Cid1JsonInvoiceParser`. Les deux parsers coexistent sans conflit :
 
-**Upsert** — clé unique `name + date`. Les lignes existantes sont mises à jour (`amount`, `currency`). Les doublons dans le même fichier sont détectés en mémoire via `$invoiceCache` avant le `flush()`, pour éviter les faux inserts.
+```
+invoices_xxx_cid_1.csv  →  Cid1CsvInvoiceParser::supports()  ✔  (csv  + cid_1)
+                           Cid1JsonInvoiceParser::supports()  ✘  (json ≠ csv)
 
----
+invoices_xxx_cid_1.json →  Cid1CsvInvoiceParser::supports()  ✘  (csv  ≠ json)
+                           Cid1JsonInvoiceParser::supports()  ✔  (json + cid_1)
+```
 
-## Format des fichiers
+**Format de nom de fichier attendu :**
 
 ```
 invoices_{datetime}_cid_{id}.{ext}
 ```
+
+**Upsert** — clé unique `name + date`. Les lignes existantes sont mises à jour (`amount`, `currency`). Les doublons dans le même fichier sont détectés en mémoire via `$invoiceCache` avant le `flush()`.
+
+---
+
+## Format des fichiers
 
 Exemples :
 ```
@@ -105,6 +108,7 @@ data/invoices_20260607120401_cid_2.csv
 | Commande | Description |
 |----------|-------------|
 | `make up` | Démarrer les containers |
+| `make start` | Rebuilder et démarrer les containers |
 | `make down` | Arrêter les containers |
 | `make app-bash` | Ouvrir un shell dans le container |
 | `make cc` | Vider le cache Symfony |
@@ -119,11 +123,11 @@ data/invoices_20260607120401_cid_2.csv
 ## Installation
 
 ```bash
-# 1. Clone le projet dans ton répertoire local
+# 1. Clone le projet dans le répertoire local
 git clone https://github.com/InnobyteNo8651/invoice-parser.git
 cd invoice-parser
 
-# 2. Aller sur ta branche
+# 2. Aller sur la branche
 git switch refactor/code-quality-improvements
 
 # 3. Démarrer les containers
@@ -185,16 +189,21 @@ Les erreurs sont affichées en console et loggées dans `var/log/invoice.log`.
 
 ---
 
-## Ajouter un nouveau client (extension existante)
+## Ajouter un nouveau client
+
+Il suffit de créer **une seule classe**. Symfony la détecte automatiquement via `_instanceof` dans `services.yaml`.
 
 ### Client CSV (ex: cid_5)
 
-Créer `src/Infrastructure/Parser/Csv/Cid5CsvInvoiceParser.php` :
-
 ```php
+// src/Infrastructure/Parser/Csv/Cid5CsvInvoiceParser.php
 final class Cid5CsvInvoiceParser extends AbstractCsvInvoiceParser
 {
-    public static function getClientId(): string { return 'cid_5'; }
+    protected function supportsClient(string $filePath): bool
+    {
+        return str_contains(basename($filePath), 'cid_5');
+    }
+
     public function getSeparator(): string { return ';'; }
     public function getColumns(): array { return ['name', 'amount', 'currency', 'date']; }
     public function getPositions(): array { return [0, 1, 2, 3]; }
@@ -202,16 +211,16 @@ final class Cid5CsvInvoiceParser extends AbstractCsvInvoiceParser
 }
 ```
 
-Symfony le détecte automatiquement via `_instanceof` dans `services.yaml` — aucune autre configuration nécessaire.
-
 ### Client JSON (ex: cid_6)
 
-Créer `src/Infrastructure/Parser/Json/Cid6JsonInvoiceParser.php` :
-
 ```php
+// src/Infrastructure/Parser/Json/Cid6JsonInvoiceParser.php
 final class Cid6JsonInvoiceParser extends AbstractJsonInvoiceParser
 {
-    public static function getClientId(): string { return 'cid_6'; }
+    protected function supportsClient(string $filePath): bool
+    {
+        return str_contains(basename($filePath), 'cid_6');
+    }
 
     public function getFieldMap(): array
     {
@@ -220,29 +229,26 @@ final class Cid6JsonInvoiceParser extends AbstractJsonInvoiceParser
 }
 ```
 
-Même principe — aucune configuration supplémentaire dans `services.yaml`.
-
 ---
 
-## Ajouter une nouvelle extension (ex : XML)
+## Ajouter un nouveau format de fichier
 
-Pour ajouter le support d'un nouveau format de fichier, il faut créer **4 éléments** et ajouter **1 ligne** dans `services.yaml`.
+Pour un format inédit (ex: XML), créer **deux fichiers**. Symfony les détecte automatiquement via `_instanceof` sur `InvoiceParserInterface`.
 
-### Étape 1 — Classe abstraite
-
-Créer `src/Infrastructure/Parser/Xml/AbstractXmlInvoiceParser.php` :
+### 1 — Classe abstraite
 
 ```php
-namespace App\Infrastructure\Parser\Xml;
-
-use App\Domain\Entity\Invoice;
-use App\Domain\Parser\InvoiceParserInterface;
-use DateTimeImmutable;
-use Throwable;
-
+// src/Infrastructure/Parser/Xml/AbstractXmlInvoiceParser.php
 abstract class AbstractXmlInvoiceParser implements InvoiceParserInterface
 {
+    abstract protected function supportsClient(string $filePath): bool;
     abstract public function getFieldMap(): array;
+
+    public function supports(string $filePath): bool
+    {
+        return pathinfo($filePath, PATHINFO_EXTENSION) === 'xml'
+            && $this->supportsClient($filePath);
+    }
 
     public function parse(string $filePath): array
     {
@@ -252,70 +258,22 @@ abstract class AbstractXmlInvoiceParser implements InvoiceParserInterface
 }
 ```
 
-### Étape 2 — Strategy (registry des parsers XML)
-
-Créer `src/Infrastructure/Parser/Xml/XmlInvoiceParserStrategy.php` :
+### 2 — Parser concret (ex: cid_7)
 
 ```php
-namespace App\Infrastructure\Parser\Xml;
-
-use App\Domain\Parser\InvoiceExtensionStrategyInterface;
-use App\Domain\Parser\InvoiceParserInterface;
-use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
-
-final class XmlInvoiceParserStrategy implements InvoiceExtensionStrategyInterface
-{
-    /** @var array<string, InvoiceParserInterface> */
-    private array $parsers;
-
-    public function __construct(
-        #[AutowireIterator('app.xml_invoice_parser', defaultIndexMethod: 'getClientId')]
-        iterable $parsers,
-    ) {
-        $this->parsers = iterator_to_array($parsers);
-    }
-
-    public static function getExtension(): string { return 'xml'; }
-
-    public function findParserForClient(string $clientId): ?InvoiceParserInterface
-    {
-        return $this->parsers[$clientId] ?? null;
-    }
-}
-```
-
-### Étape 3 — Parser concret pour chaque client XML
-
-Créer `src/Infrastructure/Parser/Xml/Cid7XmlInvoiceParser.php` :
-
-```php
+// src/Infrastructure/Parser/Xml/Cid7XmlInvoiceParser.php
 final class Cid7XmlInvoiceParser extends AbstractXmlInvoiceParser
 {
-    public static function getClientId(): string { return 'cid_7'; }
+    protected function supportsClient(string $filePath): bool
+    {
+        return str_contains(basename($filePath), 'cid_7');
+    }
 
     public function getFieldMap(): array
     {
         return ['name' => 'ClientName', 'amount' => 'Total', 'currency' => 'Currency', 'date' => 'InvoiceDate'];
     }
 }
-```
-
-### Étape 4 — Déclarer le tag dans `services.yaml`
-
-```yaml
-_instanceof:
-    # entrées existantes...
-    App\Infrastructure\Parser\Xml\AbstractXmlInvoiceParser:
-        tags: ['app.xml_invoice_parser']
-```
-
-`XmlInvoiceParserStrategy` est auto-détecté via `_instanceof: InvoiceExtensionStrategyInterface` (déjà configuré) — aucune autre modification nécessaire.
-
-### Vérification
-
-```bash
-make app-bash
-php bin/console app:parse-invoices data/invoices_[DATETIME]_cid_7.xml
 ```
 
 ---
